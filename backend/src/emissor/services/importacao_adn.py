@@ -59,6 +59,7 @@ from emissor.nfse.models import (
 from emissor.nfse.tributos import pct
 from emissor.nfse.xml_reader import NFSeDoc, NfseXmlError, extrair_padroes, extrair_tomador
 from emissor.services import certificado as cert_service
+from emissor.services import clientes as cli_service
 from emissor.services import tributacao as trib_service
 from emissor.services.emissao import ClientFactory
 
@@ -128,6 +129,7 @@ class _Nota:
     valor: str
     descricao: str
     locacao: dict | None
+    v_serv_moeda: str = ""
 
 
 @dataclass
@@ -353,7 +355,7 @@ class Leitor:
                 self._contato[k], self._contato[f"{k}_dh"] = getattr(fiscal, k), dh
         tomador = None
         t = extrair_tomador(doc)
-        if t is not None and (documento := normalizar_documento(t.documento)) and documento != cnpj:
+        if t is not None and (documento := cli_service.de_tomador(t).documento) and documento != cnpj:
             tomador = documento
             if dh >= self._tomadores.get(documento, ("", None))[0]:
                 self._tomadores[documento] = (dh, t)
@@ -364,6 +366,7 @@ class Leitor:
             valor=f"{doc.valor_servico:.2f}",
             descricao=doc.dps("serv/cServ/xDescServ") or "",
             locacao=locacao_de_nfse(doc),
+            v_serv_moeda=doc.dps("serv/comExt/vServMoeda") or doc.dps("serv/comExt/vFatura") or "",
         )
 
     @staticmethod
@@ -483,13 +486,17 @@ class Leitor:
         res = []
         for (doc, _), n in ultimas.items():
             t = self._tomadores.get(doc, ("", None))[1]
+            externo = cli_service.dados_exterior(cli_service.de_tomador(t)) if t and t.exterior else None
+            if externo is not None:
+                externo["v_serv_moeda"] = n.v_serv_moeda
             res.append(
                 {
                     "nome": t.nome if t else "",
-                    "documento": doc,
+                    "documento": "" if externo else doc,
                     "valor": n.valor,
                     "descricao": n.descricao,
                     "locacao": n.locacao,
+                    "exterior": externo,
                     "grupo": n.grupo,
                 }
             )

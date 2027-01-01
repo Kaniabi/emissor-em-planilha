@@ -14,7 +14,7 @@ export function normalizarBusca(s: string): string {
     .trim();
 }
 
-/** Clientes que combinam com o texto: todas as palavras no nome, ou os dígitos no CNPJ/CPF. */
+/** Clientes que combinam pelo nome, NIF ou pelos dígitos no CNPJ/CPF. */
 export function buscarClientes(clientes: Cliente[], texto: string, limite = 8): Cliente[] {
   const t = normalizarBusca(texto);
   if (t.length < 2) return [];
@@ -26,7 +26,8 @@ export function buscarClientes(clientes: Cliente[], texto: string, limite = 8): 
     let peso = -1;
     if (nome.startsWith(t)) peso = 0;
     else if (palavras.every((p) => nome.includes(p))) peso = 1;
-    else if (digitos.length >= 3 && c.documento.includes(digitos)) peso = 2;
+    else if (c.nif && normalizarBusca(c.nif).includes(t)) peso = 2;
+    else if (!c.c_pais && digitos.length >= 3 && c.documento.includes(digitos)) peso = 2;
     if (peso >= 0) achados.push({ c, peso });
   }
   achados.sort((a, b) => a.peso - b.peso || a.c.nome.localeCompare(b.c.nome, "pt-BR"));
@@ -121,12 +122,12 @@ export function EditorNomeCliente(p: Props) {
               }}
             >
               <span className="editor-nome__nome">{c.nome}</span>
-              <span className="editor-nome__doc num">{formatarDocumento(c.documento)}</span>
+              <span className="editor-nome__doc num">{c.c_pais ? `${c.nif || "Sem NIF"} · ${c.c_pais}` : formatarDocumento(c.documento)}</span>
               {c.municipio && <span className="editor-nome__mun">{c.municipio}</span>}
             </li>
           ))}
           <li className="editor-nome__dica" aria-hidden="true">
-            ↑↓ escolher · Enter preenche nome e CNPJ e vai para o valor · Esc cancela
+            ↑↓ escolher · Enter preenche os dados do cliente e vai para o valor · Esc cancela
           </li>
         </ul>
       )}

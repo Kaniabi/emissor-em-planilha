@@ -24,6 +24,7 @@ import { AbasPlanilha, EditorAba, useNomePadrao, useTributacoes } from "../compo
 import { EditarBem } from "../components/Bens";
 import { EditorBem, nomesDeBens } from "../components/EditorBem";
 import { EditorNomeCliente, normalizarBusca } from "../components/EditorNomeCliente";
+import { exteriorDoCliente } from "../components/TomadorExterior";
 import { useBens } from "../components/EscolherBem";
 import { NotaAvulsa } from "../components/NotaAvulsa";
 import { VariaveisDialogo } from "../components/Variaveis";
@@ -856,7 +857,10 @@ export function Emitir({ status, admin }: { status: Status; admin: boolean }) {
       alterar((atual) => {
         const r = [...atual];
         while (r.length <= row) r.push(vazia());
-        r[row] = { ...r[row], nome: c.nome, documento: c.documento };
+        r[row] = {
+          ...r[row], nome: c.nome, documento: c.c_pais ? "" : c.documento,
+          exterior: c.c_pais ? { ...exteriorDoCliente(c), v_serv_moeda: r[row].exterior?.v_serv_moeda || "" } : null,
+        };
         return r;
       }, "Escolher cliente");
       // Próximo dado a digitar é o valor: leva o cursor para lá (depois que o editor fechar).

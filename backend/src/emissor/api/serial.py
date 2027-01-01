@@ -106,6 +106,12 @@ def cliente_dict(c: Cliente) -> dict[str, Any]:
     return {
         "documento": c.documento,
         "nome": c.nome,
+        "c_pais": c.c_pais,
+        "nif": c.nif,
+        "c_nao_nif": c.c_nao_nif,
+        "c_end_post": c.c_end_post,
+        "cidade": c.cidade,
+        "estado": c.estado,
         "c_mun": c.c_mun,
         "municipio": codes.municipio_uf(c.c_mun),
         "cep": c.cep,

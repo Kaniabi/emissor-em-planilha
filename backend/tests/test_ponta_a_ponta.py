@@ -1974,6 +1974,7 @@ def test_todas_as_rotas(api, sim, chamadas, pfx_bytes, nfse_exemplo_bytes):
     ok(api.post("/api/logs/cliente", json={"mensagem": "teste de log do navegador"}))
 
     # Clientes (BrasilAPI simulada)
+    ok(api.post("/api/clientes", json={"documento": "12345678000195", "nome": "NOVO CLIENTE"}))
     ok(api.post("/api/clientes/importar-xmls", files=[("arquivos", ("n.xml", nfse_exemplo_bytes))]))
     assert ok(api.get("/api/clientes", params={"q": "EXEMPLO"})).json()
     pag = ok(api.get("/api/clientes", params={"q": "EXEMPLO", "pagina": 1, "por_pagina": 1})).json()

@@ -171,10 +171,18 @@ async def importar_xmls(_admin: AdminEmpresa, arquivos: list[UploadFile] = File(
             )
             linhas[(c.documento, imovel if loc else "")] = {
                 "nome": t.nome,
-                "documento": c.documento,
+                "documento": "" if c.c_pais else c.documento,
                 "valor": f"{d.valor_servico:.2f}",
                 "descricao": d.dps("serv/cServ/xDescServ") or "",
                 "locacao": loc,
+                "exterior": (
+                    {
+                        **cli_service.dados_exterior(c),
+                        "v_serv_moeda": d.dps("serv/comExt/vServMoeda") or d.dps("serv/comExt/vFatura") or "",
+                    }
+                    if c.c_pais
+                    else None
+                ),
             }
         s.commit()
     log.info("XMLs importados no onboarding", extra={"qtd": len(docs), "erros": len(erros), "clientes": len(linhas)})

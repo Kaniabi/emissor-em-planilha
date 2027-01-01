@@ -1,14 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api } from "../api";
+import { api, type Cliente } from "../api";
 import { formatarDocumento } from "../format";
 import { ZonaArquivo } from "../pages/Onboarding";
 import { ErroCaixa, Spinner, useToast } from "../ui";
 
 interface Resultado {
   notas_lidas: number;
-  novos: { documento: string; nome: string }[];
-  completados: { documento: string; nome: string }[];
+  novos: Cliente[];
+  completados: Cliente[];
   sem_alteracao: number;
   ignorados: { arquivo: string; motivo: string }[];
 }
@@ -43,7 +43,7 @@ export function ImportarClientesXml() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <p style={{ margin: 0, color: "var(--grafite)" }}>
-        Envie XMLs de NFS-e já emitidas (pode ser um .zip com todos). Cada tomador vira um cliente com nome, CNPJ e endereço.
+        Envie XMLs de NFS-e já emitidas (pode ser um .zip com todos). Importa clientes no Brasil e no exterior, inclusive sem NIF.
         Clientes já cadastrados só têm os campos vazios completados: nada que você editou é alterado.
       </p>
       <ZonaArquivo
@@ -72,7 +72,7 @@ export function ImportarClientesXml() {
               <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
                 {res.novos.map((c) => (
                   <li key={c.documento}>
-                    {c.nome} <span className="num">{formatarDocumento(c.documento)}</span>
+                    {c.nome} <span className="num">{c.c_pais ? `${c.nif || "Sem NIF"} · ${c.c_pais}` : formatarDocumento(c.documento)}</span>
                   </li>
                 ))}
               </ul>
