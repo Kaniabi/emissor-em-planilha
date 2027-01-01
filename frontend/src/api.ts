@@ -485,6 +485,12 @@ export type Opcoes = Record<string, Opcao[]>;
 export interface Cliente {
   documento: string;
   nome: string;
+  c_pais: string | null;
+  nif: string | null;
+  c_nao_nif: string | null;
+  c_end_post: string | null;
+  cidade: string | null;
+  estado: string | null;
   c_mun: string | null;
   municipio: string | null;
   cep: string | null;

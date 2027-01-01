@@ -14,7 +14,14 @@ from lxml import etree
 
 from emissor.nfse.codes import C_IND_OP, C_IND_OP_BEM_MOVEL, TP_OPER, TP_OPER_COM_REFERENCIA, eh_bens_moveis
 from emissor.nfse.constants import NS_NFSE
-from emissor.nfse.models import RETENCOES_PIS_COFINS, ConfigFiscal, Endereco, Tomador, csll_sem_pis_cofins
+from emissor.nfse.models import (
+    RETENCOES_PIS_COFINS,
+    ConfigFiscal,
+    Endereco,
+    EnderecoExterior,
+    Tomador,
+    csll_sem_pis_cofins,
+)
 
 _NS = {"n": NS_NFSE}
 
@@ -95,9 +102,23 @@ class NFSeDoc:
 
 def extrair_tomador(doc: NFSeDoc) -> Tomador | None:
     documento = doc.tomador_documento
-    if not documento:
+    pais = doc.dps("toma/end/endExt/cPais")
+    sem_nif = doc.dps("toma/cNaoNIF")
+    if not documento and not (pais and sem_nif in ("1", "2") and doc.tomador_nome):
         return None
     endereco = None
+    exterior = None
+    if pais:
+        exterior = EnderecoExterior(
+            c_pais=pais,
+            c_end_post=doc.dps("toma/end/endExt/cEndPost") or "",
+            cidade=doc.dps("toma/end/endExt/xCidade") or "",
+            estado=doc.dps("toma/end/endExt/xEstProvReg") or "",
+            logradouro=doc.dps("toma/end/xLgr") or "",
+            numero=doc.dps("toma/end/nro") or "",
+            bairro=doc.dps("toma/end/xBairro") or "",
+            complemento=doc.dps("toma/end/xCpl"),
+        )
     if doc.dps("toma/end/endNac/cMun"):
         endereco = Endereco(
             c_mun=doc.dps("toma/end/endNac/cMun"),
@@ -108,12 +129,14 @@ def extrair_tomador(doc: NFSeDoc) -> Tomador | None:
             complemento=doc.dps("toma/end/xCpl"),
         )
     return Tomador(
-        documento=documento,
+        documento=documento or "",
         nome=doc.tomador_nome or "",
         endereco=endereco,
         fone=doc.dps("toma/fone"),
         email=doc.dps("toma/email"),
         inscricao_municipal=doc.dps("toma/IM"),
+        exterior=exterior,
+        c_nao_nif=sem_nif if not documento else None,
     )
 
 

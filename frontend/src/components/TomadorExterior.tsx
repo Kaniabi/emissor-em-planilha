@@ -1,6 +1,7 @@
 import { useOpcoes } from "./FiscalForm";
+import type { Cliente } from "../api";
 
-/** Tomador sem CNPJ/CPF, com endereço fora do Brasil (só na nota avulsa; não entra no cadastro de clientes). */
+/** Tomador sem CNPJ/CPF, com endereço fora do Brasil. */
 export interface DadosExterior {
   nif: string;
   /** Sem NIF: 1 dispensado, 2 não exigido. */
@@ -34,6 +35,12 @@ export const exteriorVazio: DadosExterior = {
   fone: "",
 };
 
+export function exteriorDoCliente(c: Partial<Cliente>): DadosExterior {
+  const dados = { ...exteriorVazio };
+  for (const campo of Object.keys(dados) as (keyof DadosExterior)[]) dados[campo] = c[campo] ?? "";
+  return dados;
+}
+
 /** O que falta para a nota sair (o servidor confere de novo). */
 export function faltaNoExterior(d: DadosExterior): string[] {
   const falta: string[] = [];
@@ -54,9 +61,11 @@ export function faltaNoExterior(d: DadosExterior): string[] {
 export function TomadorExterior({
   valor,
   onChange,
+  cadastro = false,
 }: {
   valor: DadosExterior;
   onChange: (d: DadosExterior) => void;
+  cadastro?: boolean;
 }) {
   const op = useOpcoes().data;
   const set = (k: keyof DadosExterior, v: string) =>
@@ -119,24 +128,22 @@ export function TomadorExterior({
           onChange={(e) => set("c_pais", e.target.value)}
         >
           <option value="">Escolha</option>
-          {op?.paises?.map((o) => (
+          {op?.paises?.filter((o) => o.valor !== "BR").map((o) => (
             <option key={o.valor} value={o.valor}>
               {o.descricao}
             </option>
           ))}
         </select>
       </label>
-      {campo("c_end_post", "Código postal", { max: 11, obrigatorio: true })}
-      {campo("cidade", "Cidade", { max: 60, obrigatorio: true })}
-      {campo("estado", "Estado, província ou região", { max: 60, obrigatorio: true })}
-      {campo("logradouro", "Logradouro", { max: 255, largo: true, obrigatorio: true })}
-      {campo("numero", "Número", { max: 60 })}
-      {campo("complemento", "Complemento", { max: 156 })}
-      {campo("bairro", "Bairro ou distrito", {
-        max: 60,
-        obrigatorio: true,
-        ajuda: "Sem bairro, repita a cidade.",
-      })}
+      {campo("c_end_post", "CEP / código postal", { max: cadastro ? undefined : 11, obrigatorio: !cadastro,
+        ajuda: "Texto livre, incluindo letras, espaços e hífens. Sem consulta de CEP brasileiro." })}
+      {campo("cidade", "Município / cidade", { max: cadastro ? undefined : 60, obrigatorio: !cadastro })}
+      {campo("estado", "Estado, província ou região", { max: cadastro ? undefined : 60, obrigatorio: !cadastro })}
+      {campo("logradouro", "Logradouro", { max: cadastro ? undefined : 255, largo: true, obrigatorio: !cadastro })}
+      {campo("numero", "Número", { max: cadastro ? undefined : 60 })}
+      {campo("complemento", "Complemento", { max: cadastro ? undefined : 156 })}
+      {campo("bairro", "Bairro ou distrito", { max: cadastro ? undefined : 60, obrigatorio: !cadastro,
+        ajuda: "Sem bairro, repita a cidade." })}
       {campo("email", "E-mail", { max: 80, tipo: "email" })}
     </>
   );

@@ -121,7 +121,7 @@ Lote: `em_andamento | concluido | interrompido | cancelado`.
 | `GET /api/onboarding/padroes`, `POST /api/onboarding/xmls`, `POST /api/onboarding/concluir` | onboarding |
 | `GET/PUT /api/config`, `GET /api/config/opcoes`, `POST /api/config/testar-conexao` | configurações |
 | `GET/PUT /api/tabela`, `POST /api/tabela/importar?modo=`, `GET /api/tabela/exportar?formato=&colunas=`, `POST /api/tabela/validar` | tabela |
-| `GET /api/clientes?q=&pagina=&por_pagina=` (sem `pagina`, a lista inteira; com ela, `{itens, total, pagina, por_pagina}`, 50 por página na tela), `GET/PUT/DELETE /api/clientes/{doc}`, `POST /api/clientes/{doc}/consultar`, `POST /api/clientes/consultar-pendentes`, `POST /api/clientes/importar-xmls` | clientes |
+| `GET/POST /api/clientes` (GET aceita `q`, `pagina`, `por_pagina`; sem `pagina`, lista inteira; com ela, `{itens, total, pagina, por_pagina}`), `GET/PUT/DELETE /api/clientes/{doc}`, `POST /api/clientes/{doc}/consultar`, `POST /api/clientes/consultar-pendentes`, `POST /api/clientes/importar-xmls` | clientes brasileiros ou estrangeiros, inclusive sem NIF; ver `planilha.md` |
 | `GET /api/municipios?q=` | busca IBGE |
 | `GET /api/cep/{cep}` | rua, bairro e município pelo CEP (BrasilAPI, ViaCEP de reserva) |
 | `GET /api/servicos?q=`, `GET /api/servicos/{codigo}`, `POST /api/config/conferir-servico` | lista nacional de serviços e consulta do serviço na prefeitura |

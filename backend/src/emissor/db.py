@@ -125,10 +125,16 @@ class CertificadoDB(SQLModel, table=True):
 
 
 class Cliente(SQLModel, table=True):
-    documento: str = Field(primary_key=True)  # CNPJ/CPF sem máscara
+    documento: str = Field(primary_key=True)  # CNPJ/CPF ou chave interna EXT... (nunca enviada como NIF)
     # Empresa dona do cadastro (0 = compartilhado entre todas); preenchido sozinho (``emissor.empresas``).
     empresa_id: int | None = Field(default=None, primary_key=True)
     nome: str
+    c_pais: str | None = None
+    nif: str | None = None
+    c_nao_nif: str | None = None
+    c_end_post: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
     c_mun: str | None = None
     cep: str | None = None
     logradouro: str | None = None
@@ -144,6 +150,8 @@ class Cliente(SQLModel, table=True):
 
     @property
     def endereco_completo(self) -> bool:
+        if self.c_pais:
+            return all([self.c_end_post, self.cidade, self.estado, self.logradouro, self.bairro])
         return all([self.c_mun, self.cep, self.logradouro, self.bairro])
 
 

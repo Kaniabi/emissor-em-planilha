@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from uuid import NAMESPACE_URL, uuid5
 
 import httpx
 from sqlmodel import Session, select
@@ -17,7 +18,7 @@ from emissor import config
 from emissor.db import Cliente, agora, obter_cliente
 from emissor.nfse import codes
 from emissor.nfse.documentos import cnpj_valido, cpf_valido
-from emissor.nfse.models import Endereco, Tomador, limpar_texto, normalizar_documento, somente_digitos
+from emissor.nfse.models import Endereco, EnderecoExterior, Tomador, limpar_texto, normalizar_documento, somente_digitos
 
 log = logging.getLogger(__name__)
 
@@ -207,20 +208,7 @@ def upsert(s: Session, novo: Cliente, *, sobrescrever: bool = True) -> Cliente:
         s.add(novo)
         return novo
     if sobrescrever:
-        for campo in (
-            "nome",
-            "c_mun",
-            "cep",
-            "logradouro",
-            "numero",
-            "complemento",
-            "bairro",
-            "fone",
-            "email",
-            "inscricao_municipal",
-            "situacao_cadastral",
-            "origem",
-        ):
+        for campo in (*CAMPOS_CADASTRO, "origem"):
             valor = getattr(novo, campo)
             if valor not in (None, ""):
                 setattr(atual, campo, valor)
@@ -231,6 +219,12 @@ def upsert(s: Session, novo: Cliente, *, sobrescrever: bool = True) -> Cliente:
 
 CAMPOS_CADASTRO = (
     "nome",
+    "c_pais",
+    "nif",
+    "c_nao_nif",
+    "c_end_post",
+    "cidade",
+    "estado",
     "c_mun",
     "cep",
     "logradouro",
@@ -280,12 +274,20 @@ def pendente_receita(c: Cliente | None) -> bool:
 
 
 def de_tomador(t: Tomador, origem: str = "xml") -> Cliente:
-    e = t.endereco
+    e = t.exterior or t.endereco
     return Cliente(
-        documento=normalizar_documento(t.documento) or "",
+        documento=chave_exterior(t.exterior.c_pais, t.nome, t.documento)
+        if t.exterior
+        else normalizar_documento(t.documento) or "",
         nome=t.nome,
-        c_mun=e.c_mun if e else None,
-        cep=e.cep if e else None,
+        c_pais=t.exterior.c_pais if t.exterior else None,
+        nif=(t.documento or None) if t.exterior else None,
+        c_nao_nif=t.c_nao_nif if t.exterior and not t.documento else None,
+        c_end_post=t.exterior.c_end_post if t.exterior else None,
+        cidade=t.exterior.cidade if t.exterior else None,
+        estado=t.exterior.estado if t.exterior else None,
+        c_mun=t.endereco.c_mun if t.endereco else None,
+        cep=t.endereco.cep if t.endereco else None,
         logradouro=e.logradouro if e else None,
         numero=e.numero if e else None,
         complemento=e.complemento if e else None,
@@ -297,11 +299,63 @@ def de_tomador(t: Tomador, origem: str = "xml") -> Cliente:
     )
 
 
+def chave_exterior(pais: str, nome: str, nif: str | None = None) -> str:
+    """Identidade interna estável; NIFs de países distintos e documentos brasileiros não se confundem.
+
+    Sem NIF, agrupa pelo nome normalizado no país; mudar o endereço não cria outro cliente.
+    A chave não é um identificador fiscal e nunca vai para a DPS.
+    """
+    identidade = "nif:" + nif.strip() if (nif or "").strip() else "nome:" + " ".join(nome.casefold().split())
+    return "EXT" + uuid5(NAMESPACE_URL, f"emissor:cliente:{pais.strip().upper()}:{identidade}").hex.upper()
+
+
+def dados_exterior(c: Cliente) -> dict[str, str] | None:
+    """Dados fiscais do tomador, separados da chave interna do cadastro."""
+    if not c.c_pais:
+        return None
+    return {
+        k: getattr(c, k) or ""
+        for k in (
+            "nome",
+            "c_pais",
+            "nif",
+            "c_nao_nif",
+            "c_end_post",
+            "cidade",
+            "estado",
+            "logradouro",
+            "numero",
+            "complemento",
+            "bairro",
+            "fone",
+            "email",
+        )
+    }
+
+
 def para_tomador(c: Cliente | None, documento: str, nome: str) -> Tomador:
     """Tomador da DPS: cadastro quando existe; senão só documento + nome da tabela."""
     nome_final = (nome or "").strip() or (c.nome if c else "")
     if c is None:
         return Tomador(documento=documento, nome=nome_final)
+    if c.c_pais:
+        return Tomador(
+            documento=c.nif or "",
+            nome=nome_final,
+            exterior=EnderecoExterior(
+                c_pais=c.c_pais,
+                c_end_post=c.c_end_post or "",
+                cidade=c.cidade or "",
+                estado=c.estado or "",
+                logradouro=c.logradouro or "",
+                numero=c.numero or "S/N",
+                complemento=c.complemento,
+                bairro=c.bairro or "",
+            ),
+            c_nao_nif=c.c_nao_nif if not c.nif else None,
+            fone=c.fone,
+            email=c.email,
+        )
     endereco = None
     if c.endereco_completo:
         endereco = Endereco(
@@ -328,7 +382,7 @@ def listar(s: Session, termo: str | None = None) -> list[Cliente]:
     if termo:
         t = termo.lower()
         doc = normalizar_documento(termo) or ""
-        itens = [c for c in itens if t in c.nome.lower() or (doc and doc in c.documento)]
+        itens = [c for c in itens if t in c.nome.lower() or t in (c.nif or "").lower() or (doc and doc in c.documento)]
     return itens
 
 
@@ -339,18 +393,7 @@ def documento_valido(doc: str) -> bool:
 
 # --- cadastro automático a partir de XMLs de NFS-e ---------------------------------------
 
-_CAMPOS_CADASTRO = (
-    "nome",
-    "c_mun",
-    "cep",
-    "logradouro",
-    "numero",
-    "complemento",
-    "bairro",
-    "fone",
-    "email",
-    "inscricao_municipal",
-)
+_CAMPOS_CADASTRO = CAMPOS_CADASTRO
 MAX_ARQUIVO = 5_000_000  # por XML
 MAX_ZIP_DESCOMPACTADO = 200_000_000  # soma de tudo o que é lido num envio (XMLs soltos e de dentro dos ZIPs)
 
@@ -438,7 +481,10 @@ def importar_de_xmls(
             res.ignorados.append({"arquivo": nome, "motivo": "Nota sem tomador identificado."})
             continue
         novo = de_tomador(t, "xml")
-        if not novo.documento or not documento_valido(novo.documento):
+        if novo.c_pais and (novo.c_pais == "BR" or novo.c_pais not in codes.paises()):
+            res.ignorados.append({"arquivo": nome, "motivo": "País do tomador no exterior inválido."})
+            continue
+        if not novo.documento or (not novo.c_pais and not documento_valido(novo.documento)):
             res.ignorados.append({"arquivo": nome, "motivo": f"Documento do tomador inválido: {t.documento}."})
             continue
         if prestador and novo.documento == prestador:

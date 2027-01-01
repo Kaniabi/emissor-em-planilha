@@ -279,8 +279,15 @@ class Importador:
             self.estado.ja_existentes += 1
         t = extrair_tomador(doc)
         dh = doc.data_processamento or doc.dps("dhEmi") or ""
-        if t is not None and (documento := normalizar_documento(t.documento)) and documento != cnpj:
-            if (cnpj_valido(documento) or cpf_valido(documento)) and dh >= self._tomadores.get(documento, ("",))[0]:
+        if t is not None:
+            from emissor.services.clientes import de_tomador
+
+            documento = de_tomador(t).documento
+            if (
+                documento != cnpj
+                and (t.exterior or cnpj_valido(documento) or cpf_valido(documento))
+                and dh >= self._tomadores.get(documento, ("",))[0]
+            ):
                 self._tomadores[documento] = (dh, t)
 
     def _evento(self, d: DocumentoDistribuido) -> None:

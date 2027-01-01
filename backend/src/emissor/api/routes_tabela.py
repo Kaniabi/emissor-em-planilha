@@ -387,6 +387,13 @@ def obter_cliente(documento: str) -> dict[str, Any]:
 
 class ClienteEntrada(BaseModel):
     nome: str
+    documento: str | None = None
+    c_pais: str | None = None
+    nif: str | None = Field(default=None, max_length=40)
+    c_nao_nif: str | None = None
+    c_end_post: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
     c_mun: str | None = None
     cep: str | None = None
     logradouro: str | None = None
@@ -398,34 +405,69 @@ class ClienteEntrada(BaseModel):
     inscricao_municipal: str | None = None
 
 
+@router.post("/clientes")
+def criar_cliente(entrada: ClienteEntrada) -> dict[str, Any]:
+    doc = (
+        cli_service.chave_exterior(entrada.c_pais, entrada.nome, entrada.nif)
+        if entrada.c_pais
+        else entrada.documento or ""
+    )
+    return _salvar_cliente(doc, entrada, novo=True)
+
+
 @router.put("/clientes/{documento}")
 def salvar_cliente(documento: str, entrada: ClienteEntrada) -> dict[str, Any]:
+    return _salvar_cliente(documento, entrada)
+
+
+def _salvar_cliente(documento: str, entrada: ClienteEntrada, *, novo: bool = False) -> dict[str, Any]:
     doc = normalizar_documento(documento) or ""
-    if not cli_service.documento_valido(doc):
+    pais = (entrada.c_pais or "").strip().upper() or None
+    nif = limpar_texto(entrada.nif) or None
+    if pais and not (doc.startswith("EXT") and len(doc) == 35):
+        raise HTTPException(400, "Use um novo cadastro para um cliente no exterior.")
+    if not pais and not cli_service.documento_valido(doc):
         raise HTTPException(400, "CNPJ/CPF inválido.")
 
     erros = []
     if not limpar_texto(entrada.nome):
         erros.append("Nome é obrigatório.")
-    if entrada.c_mun and not codes.municipio(entrada.c_mun):
+    if pais:
+        if pais == "BR" or pais not in codes.paises():
+            erros.append("País do cliente no exterior inválido.")
+        if not nif and entrada.c_nao_nif not in ("1", "2"):
+            erros.append("Informe o NIF ou o motivo da ausência do NIF.")
+        if nif and entrada.c_nao_nif:
+            erros.append("Informe o NIF ou o motivo da ausência, não ambos.")
+    if not pais and entrada.c_mun and not codes.municipio(entrada.c_mun):
         erros.append(f"Código IBGE de município inválido: {entrada.c_mun}.")
     cep = somente_digitos(entrada.cep)
-    if cep and len(cep) != 8:
+    if not pais and cep and len(cep) != 8:
         erros.append("CEP deve ter 8 dígitos.")
     if erros:
         raise HTTPException(400, {"mensagem": "Cadastro inválido.", "detalhes": erros})
     with sessao() as s:
-        c = _cliente_db(s, doc) or Cliente(documento=doc, nome="")
+        c = _cliente_db(s, doc)
+        if novo and c:
+            raise HTTPException(409, "Cliente já cadastrado.")
+        if not novo and pais and c is None:
+            raise HTTPException(404, "Cliente não cadastrado.")
+        c = c or Cliente(documento=doc, nome="")
         c.nome = limpar_texto(entrada.nome) or ""
-        c.c_mun = somente_digitos(entrada.c_mun)
-        c.cep = cep
-        c.logradouro = limpar_texto(entrada.logradouro)
-        c.numero = limpar_texto(entrada.numero)
-        c.complemento = limpar_texto(entrada.complemento)
-        c.bairro = limpar_texto(entrada.bairro)
+        c.c_pais = pais
+        c.nif = nif if pais else None
+        c.c_nao_nif = entrada.c_nao_nif if pais and not nif else None
+        c.c_end_post = (entrada.c_end_post or "").strip() or None if pais else None
+        c.cidade = (entrada.cidade or "").strip() or None if pais else None
+        c.estado = (entrada.estado or "").strip() or None if pais else None
+        c.c_mun = somente_digitos(entrada.c_mun) if not pais else None
+        c.cep = cep if not pais else None
+        for campo in ("logradouro", "numero", "complemento", "bairro"):
+            valor = getattr(entrada, campo)
+            setattr(c, campo, (valor or "").strip() or None if pais else limpar_texto(valor))
         c.fone = somente_digitos(entrada.fone)
         c.email = (entrada.email or "").strip() or None
-        c.inscricao_municipal = limpar_texto(entrada.inscricao_municipal)
+        c.inscricao_municipal = limpar_texto(entrada.inscricao_municipal) if not pais else None
         c.origem = "manual"
         c.atualizado_em = agora()
         s.add(c)
@@ -535,8 +577,8 @@ def importar_clientes_xmls(arquivos: list[UploadFile] = File(...)) -> dict[str, 
         fiscal = obter_config(s).config_fiscal()
         res = cli_service.importar_de_xmls(s, entrada, fiscal.cnpj if fiscal else None)
         s.commit()
-        nomes = {
-            c.documento: c.nome
+        cadastros = {
+            c.documento: cliente_dict(c)
             for c in s.exec(select(Cliente).where(Cliente.documento.in_(res.novos + res.completados)))
         }
     if res.notas_lidas == 0:
@@ -549,8 +591,8 @@ def importar_clientes_xmls(arquivos: list[UploadFile] = File(...)) -> dict[str, 
         )
     return {
         "notas_lidas": res.notas_lidas,
-        "novos": [{"documento": d, "nome": nomes.get(d, "")} for d in res.novos],
-        "completados": [{"documento": d, "nome": nomes.get(d, "")} for d in res.completados],
+        "novos": [cadastros[d] for d in res.novos],
+        "completados": [cadastros[d] for d in res.completados],
         "sem_alteracao": len(res.sem_alteracao),
         "ignorados": res.ignorados,
     }

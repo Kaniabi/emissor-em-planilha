@@ -10,7 +10,7 @@ import { buscarClientes, normalizarBusca } from "./EditorNomeCliente";
 import { CamposTributacao, LegendaObrigatorio, Pergunta, useAliquotaIss, ValoresDaNota } from "./FiscalForm";
 import { PreviaNota } from "./PreviaNota";
 import { corpoPessoa, OutraPessoa, pessoaPronta, pessoaVazia, type DadosPessoa } from "./OutraPessoa";
-import { exteriorVazio, faltaNoExterior, TomadorExterior, type DadosExterior } from "./TomadorExterior";
+import { exteriorDoCliente, exteriorVazio, faltaNoExterior, TomadorExterior, type DadosExterior } from "./TomadorExterior";
 import { ajusteEmReais, corpoDadosNota, DadosDaNota, dadosNotaVazios, type DadosNota } from "./DadosDaNota";
 import {
   corpoEvento,
@@ -132,11 +132,11 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   const [salvando, setSalvando] = useState(false);
   const [erroEndereco, setErroEndereco] = useState<unknown>(null);
 
-  const sugestoes = useMemo(() => (focoNome ? buscarClientes(clientesQ.data ?? [], nome, 6) : []), [clientesQ.data, nome, focoNome]);
+  const sugestoes = useMemo(() => (focoNome ? buscarClientes((clientesQ.data ?? []).filter((c) => !c.c_pais), nome, 6) : []), [clientesQ.data, nome, focoNome]);
   const cadastro = clientesQ.data?.find((c) => c.documento === documento);
   // Sugestões no campo CNPJ/CPF: pelo nome digitado ou pelo começo/trecho do número (o documento já completo, não).
   const sugestoesDoc = useMemo(
-    () => (focoDoc && !cadastro ? buscarClientes(clientesQ.data ?? [], docTexto, 6) : []),
+    () => (focoDoc && !cadastro ? buscarClientes((clientesQ.data ?? []).filter((c) => !c.c_pais), docTexto, 6) : []),
     [clientesQ.data, docTexto, focoDoc, cadastro],
   );
   const valorNum = parseValor(valor);
@@ -148,7 +148,7 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
   // Só o nome: procura um cadastro com esse nome exato; sem CNPJ/CPF a nota não pode sair.
   const porNome = useMemo(() => {
     const t = normalizarBusca(nome);
-    return t && !documento ? (clientesQ.data ?? []).filter((c) => normalizarBusca(c.nome) === t) : [];
+    return t && !documento ? (clientesQ.data ?? []).filter((c) => !c.c_pais && normalizarBusca(c.nome) === t) : [];
   }, [clientesQ.data, nome, documento]);
   const faltaDocumento = !documento && nome.trim() !== "" && !focoNome && clientesQ.isSuccess && porNome.length !== 1;
 
@@ -404,7 +404,19 @@ export function NotaAvulsa({ fechar, admin, copia }: { fechar: () => void; admin
             <div className="grade-form">
               <EscolhaTomador valor={ondeTomador} onChange={setOndeTomador} />
               {semTomador ? null : noExterior ? (
-                <TomadorExterior valor={exterior} onChange={setExterior} />
+                <>
+                  <label className="campo largo">
+                    <span>Cliente cadastrado no exterior</span>
+                    <select value="" onChange={(e) => {
+                      const c = clientesQ.data?.find((c) => c.documento === e.target.value);
+                      if (c) setExterior(exteriorDoCliente(c));
+                    }}>
+                      <option value="">Selecionar para preencher os dados</option>
+                      {(clientesQ.data ?? []).filter((c) => c.c_pais).map((c) => <option key={c.documento} value={c.documento}>{c.nome} · {c.c_pais}</option>)}
+                    </select>
+                  </label>
+                  <TomadorExterior valor={exterior} onChange={setExterior} />
+                </>
               ) : (
                 <>
                   <div className="largo tomador-ou">

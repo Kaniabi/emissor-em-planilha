@@ -248,6 +248,12 @@ VALIDACAO_ERRO = VALIDACAO_OK | {
 CLIENTE: dict[str, Any] = {
     "documento": "11222333000181",
     "nome": "CLIENTE EXEMPLO LTDA",
+    "c_pais": None,
+    "nif": None,
+    "c_nao_nif": None,
+    "c_end_post": None,
+    "cidade": None,
+    "estado": None,
     "c_mun": "4205407",
     "municipio": "Florianópolis / SC",
     "cep": "88010000",
@@ -531,6 +537,12 @@ class Validacao(BaseModel):
 class Cliente(BaseModel):
     documento: str
     nome: str
+    c_pais: str | None = None
+    nif: str | None = None
+    c_nao_nif: str | None = None
+    c_end_post: str | None = None
+    cidade: str | None = None
+    estado: str | None = None
     c_mun: str | None = Field(description="Código IBGE do município (7 dígitos).")
     municipio: str | None = Field(description="Nome do município / UF.")
     cep: str | None

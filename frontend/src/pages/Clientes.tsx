@@ -5,6 +5,7 @@ import { CampoCep, type EnderecoCep } from "../components/CampoCep";
 import { CampoMunicipio } from "../components/FiscalForm";
 import { cep, documentoValido, formatarDocumento, soDocumento } from "../format";
 import { ImportarClientesXml } from "../components/ImportarClientesXml";
+import { EditarClienteInternacional } from "../components/EditarClienteInternacional";
 import { Dialogo, ErroCaixa, Gaveta, Spinner, useToast } from "../ui";
 
 const POR_PAGINA = 50;
@@ -21,6 +22,7 @@ const ORIGEM: Record<string, string> = {
 export function Clientes() {
   const [q, setQ] = useState("");
   const [editando, setEditando] = useState<Partial<Cliente> | null>(null);
+  const [internacional, setInternacional] = useState<Partial<Cliente> | null>(null);
   const [importando, setImportando] = useState(false);
   const [pagina, setPagina] = useState(1);
   const topo = useRef<HTMLDivElement>(null);
@@ -47,24 +49,22 @@ export function Clientes() {
         <div>
           <h1 className="titulo">Clientes</h1>
           <p className="subtitulo">
-            Dados do tomador usados nas notas. CNPJs novos da tabela são buscados na Receita automaticamente; corrija aqui o que
-            estiver desatualizado.
+            Dados dos tomadores no Brasil e no exterior. CNPJs novos da tabela são buscados na Receita automaticamente.
           </p>
         </div>
         <div className="cabecalho-pagina__acoes">
           <button className="btn" onClick={() => setImportando(true)}>
             Importar de XMLs
           </button>
-          <button className="btn btn--primario" onClick={() => setEditando({})}>
-            Cadastrar cliente
-          </button>
+          <button className="btn" onClick={() => setEditando({})}>Cadastrar nacional</button>
+          <button className="btn btn--primario" onClick={() => setInternacional({})}>Cadastrar internacional</button>
         </div>
       </div>
       <div className="filtros">
         <label className="campo" style={{ flex: 1, maxWidth: 420 }}>
           <span>Buscar</span>
           <input
-            placeholder="Nome ou CNPJ/CPF"
+            placeholder="Nome, CNPJ/CPF ou NIF"
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
@@ -84,7 +84,8 @@ export function Clientes() {
           <thead>
             <tr>
               <th>Nome</th>
-              <th>CNPJ / CPF</th>
+              <th>Tipo</th>
+              <th>CNPJ / CPF / NIF</th>
               <th>Endereço</th>
               <th>Situação na Receita</th>
               <th>Origem dos dados</th>
@@ -92,24 +93,28 @@ export function Clientes() {
           </thead>
           <tbody>
             {!lista.isLoading && itens.length === 0 && (
-              <tr><td colSpan={5}><div className="vazio"><strong>Nenhum cliente {q ? "encontrado" : "cadastrado"}</strong>Os clientes aparecem aqui quando entram na tabela de emissão ou vêm dos XMLs importados.</div></td></tr>
+              <tr><td colSpan={6}><div className="vazio"><strong>Nenhum cliente {q ? "encontrado" : "cadastrado"}</strong>Os clientes aparecem aqui quando entram na tabela de emissão ou vêm dos XMLs importados.</div></td></tr>
             )}
             {itens.map((c) => (
-              <tr key={c.documento} className="clicavel" onClick={() => setEditando(c)}>
+              <tr key={c.documento} className="clicavel" onClick={() => c.c_pais ? setInternacional(c) : setEditando(c)}>
                 <td style={{ fontWeight: 550 }}>{c.nome}</td>
-                <td className="num">{formatarDocumento(c.documento)}</td>
+                <td>{c.c_pais ? "Internacional" : "Nacional"}</td>
+                <td className="num">{c.c_pais ? c.nif || "Sem NIF" : formatarDocumento(c.documento)}</td>
                 <td>
                   {c.endereco_completo ? (
                     <>
                       {c.logradouro}, {c.numero} · {c.bairro}
-                      <div style={{ color: "var(--grafite)", fontSize: "0.7812rem" }}>{c.municipio} · {cep(c.cep)}</div>
+                      {c.complemento && <div>{c.complemento}</div>}
+                      <div style={{ color: "var(--grafite)", fontSize: "0.7812rem" }}>
+                        {c.c_pais ? `${c.cidade}, ${c.estado} · ${c.c_end_post} · ${c.c_pais}` : `${c.municipio} · ${cep(c.cep)}`}
+                      </div>
                     </>
                   ) : (
-                    <span style={{ color: "var(--aviso)" }}>Endereço incompleto — a nota sai sem endereço</span>
+                    <span style={{ color: "var(--aviso)" }}>Endereço incompleto — confira antes de emitir</span>
                   )}
                 </td>
                 <td style={{ color: c.situacao_cadastral && c.situacao_cadastral.toUpperCase() !== "ATIVA" ? "var(--erro)" : undefined }}>
-                  {c.situacao_cadastral ?? "—"}
+                  {c.c_pais ? "Não se aplica" : c.situacao_cadastral ?? "—"}
                 </td>
                 <td style={{ color: "var(--grafite)" }}>{ORIGEM[c.origem] ?? c.origem}</td>
               </tr>
@@ -129,6 +134,7 @@ export function Clientes() {
         </nav>
       )}
       {editando && <EditarCliente inicial={editando} fechar={() => setEditando(null)} />}
+      {internacional && <EditarClienteInternacional inicial={internacional} fechar={() => setInternacional(null)} />}
       {importando && (
         <Dialogo titulo="Cadastrar clientes a partir de XMLs" fechar={() => setImportando(false)}>
           <ImportarClientesXml />
@@ -204,7 +210,7 @@ function EditarCliente({ inicial, fechar }: { inicial: Partial<Cliente>; fechar:
 
   return (
     <Gaveta
-      titulo={novo ? "Novo cliente" : c.nome || formatarDocumento(doc)}
+      titulo={novo ? "Novo cliente nacional" : c.nome || formatarDocumento(doc)}
       fechar={fechar}
       rodape={
         <>
